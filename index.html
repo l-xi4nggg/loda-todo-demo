@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LODA 任务跟进系统（模拟）</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef2f8;color:#1b2333}
+header{background:#0d47a1;color:#fff;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0}header .tag{background:#ffb300;color:#000;font-size:12px;padding:2px 8px;border-radius:10px}
+header .clock{margin-left:auto;font-size:14px;display:flex;gap:6px;align-items:center}
+button{cursor:pointer;border:0;border-radius:8px;padding:6px 10px;font-size:13px;font-family:inherit}
+.hb{background:#fff2;color:#fff;border:1px solid #fff6}
+main{display:grid;grid-template-columns:1fr 380px;gap:14px;padding:14px;max-width:1400px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:12px;box-shadow:0 1px 4px #0001;padding:14px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
+.stat{background:#fff;border-radius:10px;padding:10px;text-align:center;cursor:pointer;border:2px solid transparent}
+.stat.on{border-color:#0d47a1}.stat b{display:block;font-size:24px}.stat span{font-size:12px;color:#667}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+select,input{padding:6px 8px;border:1px solid #cdd5e0;border-radius:8px;font-size:13px;font-family:inherit}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{background:#0d47a1;color:#fff;padding:8px;text-align:left;font-weight:600}
+td{padding:8px;border-bottom:1px solid #e6eaf0;vertical-align:top}
+tr.over td{background:#ffebee}tr.soon td{background:#fff8e1}
+.st{padding:3px 9px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}
+.s-等待中{background:#ffe9b3;color:#8a5a00}.s-进行中{background:#d6ecff;color:#0d47a1}.s-已完成{background:#d9f5dd;color:#1b6e2b}.s-有风险{background:#ffd6d6;color:#b71c1c}
+.acts button{background:#eef2f8;margin:1px;padding:3px 7px;font-size:12px}
+.small{font-size:12px;color:#778}
+.add{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;margin-top:10px}
+.chat{display:flex;flex-direction:column;height:calc(100vh - 110px);min-height:560px;padding:0;overflow:hidden}
+.chat .top{background:#229ed9;color:#fff;padding:10px 14px;font-weight:600}
+.msgs{flex:1;overflow:auto;padding:10px;background:#dfe9d8 url() ;display:flex;flex-direction:column;gap:6px}
+.m{max-width:85%;padding:7px 10px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;box-shadow:0 1px 1px #0001}
+.m .who{font-size:11px;font-weight:700;color:#229ed9;margin-bottom:2px}
+.m.me{align-self:flex-end;background:#effdde}.m.bot{background:#fff}.m.bot .who{color:#e65100}
+.m .btns{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.m .btns button{background:#e3f2fd;color:#0d47a1;font-size:12px;padding:4px 8px}
+.send{display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #ddd}.send input{flex:1}
+.send button{background:#229ed9;color:#fff}
+.hint{font-size:11.5px;color:#667;padding:4px 10px 8px;background:#fff}
+.log{max-height:170px;overflow:auto;font-size:12px;color:#556;margin-top:8px;border-top:1px dashed #ccd;padding-top:6px}
+</style></head><body>
+<header><h1>LODA 任务跟进系统</h1><span class="tag">模拟演示 · 示例数据</span>
+<div class="clock">模拟时间 <b id="clk"></b><button class="hb" onclick="tick(30)">+30分钟</button><button class="hb" onclick="tick(60)">+1小时</button><button class="hb" onclick="summary()">收工汇总</button><button class="hb" onclick="resetAll()">重置</button></div></header>
+<main>
+<section>
+<div class="stats" id="stats"></div>
+<div class="card">
+<div class="filters">查看身份
+<select id="me" onchange="render()"><option>全部</option></select>
+负责组 <select id="grp" onchange="render()"><option>全部</option><option>分拨组</option><option>外省组</option><option>站点组</option></select>
+<input id="q" placeholder="搜索任务…" oninput="render()">
+</div>
+<table><thead><tr><th>#</th><th>任务</th><th>负责人</th><th>截止</th><th>下次跟进 / 下一步</th><th>状态</th><th>操作</th></tr></thead><tbody id="tb"></tbody></table>
+<div class="add"><input id="nt" placeholder="新任务，例如：核对 GGLU7777130 签收"><select id="np"></select><input id="nd" type="time" value="17:00"><input id="nf" type="time" value="16:00"><button style="background:#0d47a1;color:#fff" onclick="addFromForm()">+ 新建</button></div>
+<div class="small" style="margin-top:6px">红色行是已超时，黄色行是 1 小时内到期。所有改动都会记在下面的工作痕迹里。</div>
+<div class="log" id="log"></div>
+</div>
+</section>
+<section class="card chat">
+<div class="top">📱 TG 群「LODA 任务跟进」（模拟）</div>
+<div class="msgs" id="msgs"></div>
+<div class="hint">试试：<code>/task 确认永盛签收 @小陈 15:00</code> · <code>/done 2</code> · <code>/wait 1 16:00 永盛未回复</code> · <code>/risk 3 车还没到</code> · <code>/list</code></div>
+<div class="send"><select id="as"></select><input id="ci" placeholder="以所选身份发消息…" onkeydown="if(event.key==='Enter')sendChat()"><button onclick="sendChat()">发送</button></div>
+</section>
+</main>
+<script>
+const PEOPLE={"老板":"管理","组长阿明":"组长","小陈":"分拨组","小林":"外省组","小吴":"站点组"};
+const LEAD="组长阿明";
+const K="loda_todo_demo_v1";
+function seed(){return{now:10*60,seq:5,tasks:[
+{id:1,t:"确认永盛分拨站签收",p:"小陈",due:15*60,fu:14*60,next:"等永盛回复，14:00 未确认就联系站点",st:"等待中"},
+{id:2,t:"安排外省货件发车",p:"小林",due:16*60,fu:15*60+30,next:"15:30 确认装车进度",st:"进行中"},
+{id:3,t:"核对交接清单",p:"小吴",due:11*60,fu:null,next:"已核对并交给站点",st:"已完成"},
+{id:4,t:"GGLU7777130 今日到期 6 箱催签收",p:"小林",due:10*60+30,fu:10*60,next:"联系 2 号路司机",st:"进行中"},
+{id:5,t:"整理 KHTB 未签收清单发站点",p:"小陈",due:18*60,fu:17*60,next:"等顶级牛马出表",st:"等待中"}],
+log:[],chat:[],warned:{}}}
+let S=JSON.parse(localStorage.getItem(K)||"null")||seed();
+const $=id=>document.getElementById(id);
+const hm=m=>m==null?"—":String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const pm=s=>{const r=/^(\d{1,2})[:：](\d{2})$/.exec(s||"");return r?(+r[1])*60+(+r[2]):null};
+function save(){localStorage.setItem(K,JSON.stringify(S))}
+function log(who,txt){S.log.unshift(`[${hm(S.now)}] ${who}：${txt}`)}
+function say(who,txt,btns){S.chat.push({who,txt,btns:btns||null,bot:who==="🤖 任务机器人"})}
+const BOT="🤖 任务机器人";
+function grpOf(p){return PEOPLE[p]}
+function cls(t){if(t.st==="已完成")return"";if(S.now>t.due)return"over";if(t.due-S.now<=60)return"soon";return""}
+let filter="全部";
+function render(){
+ const me=$("me").value,g=$("grp").value,q=$("q").value.trim();
+ const open=S.tasks.filter(t=>t.st!=="已完成");
+ const cnt={"全部":S.tasks.length,"今天到期":open.length,"等待中":open.filter(t=>t.st==="等待中").length,"已超时":open.filter(t=>S.now>t.due).length,"已完成":S.tasks.filter(t=>t.st==="已完成").length};
+ $("stats").innerHTML=Object.entries(cnt).map(([k,v])=>`<div class="stat ${filter===k?"on":""}" onclick="filter='${k}';render()"><b style="color:${k==="已超时"?"#c62828":k==="已完成"?"#2e7d32":"#0d47a1"}">${v}</b><span>${k}</span></div>`).join("");
+ let L=S.tasks.filter(t=>(me==="全部"||t.p===me)&&(g==="全部"||grpOf(t.p)===g)&&(!q||t.t.includes(q)));
+ if(filter==="今天到期")L=L.filter(t=>t.st!=="已完成");if(filter==="等待中")L=L.filter(t=>t.st==="等待中"&&true);
+ if(filter==="已超时")L=L.filter(t=>t.st!=="已完成"&&S.now>t.due);if(filter==="已完成")L=L.filter(t=>t.st==="已完成");
+ L.sort((a,b)=>(a.st==="已完成")-(b.st==="已完成")||a.due-b.due);
+ $("tb").innerHTML=L.map(t=>`<tr class="${cls(t)}"><td>${t.id}</td><td>${t.t}</td><td>${t.p}<div class="small">${grpOf(t.p)}</div></td><td>${hm(t.due)}${S.now>t.due&&t.st!=="已完成"?'<div class="small" style="color:#c62828">超时 '+(S.now-t.due)+' 分钟</div>':""}</td><td><b>${hm(t.fu)}</b> ${t.next}</td><td><span class="st s-${t.st}">${t.st}</span></td><td class="acts">${["进行中","等待中","有风险","已完成"].filter(s=>s!==t.st).map(s=>`<button onclick="setSt(${t.id},'${s}','网页')">${s}</button>`).join("")}</td></tr>`).join("")||'<tr><td colspan=7 class="small">没有任务</td></tr>';
+ $("log").innerHTML="<b>工作痕迹</b><br>"+(S.log.join("<br>")||"暂无");
+ $("clk").textContent="今天 "+hm(S.now);
+ $("msgs").innerHTML=S.chat.map((c,i)=>`<div class="m ${c.bot?"bot":c.who===$("as").value?"me":""}"><div class="who">${c.who}</div>${c.txt}${c.btns?'<div class="btns">'+c.btns.map(b=>`<button onclick="act(${b[1]},'${b[2]}','${b[3]||""}')">${b[0]}</button>`).join("")+'</div>':""}</div>`).join("");
+ $("msgs").scrollTop=1e6;save();
+}
+function find(id){return S.tasks.find(t=>t.id===+id)}
+function setSt(id,st,src,why){const t=find(id);if(!t)return;
+ if(st==="有风险"&&!why){why=prompt("有风险的原因？")||"未填原因"}
+ if(st==="等待中"&&!t.fu){t.fu=Math.min(S.now+60,t.due-15)}
+ t.st=st;if(st==="已完成"){t.next="已完成";t.fu=null}
+ if(why)t.next=why;
+ log(t.p,`#${t.id}「${t.t}」改为 ${st}${why?"（"+why+"）":""} · 来源 ${src}`);
+ if(src==="网页")say(BOT,`📝 ${t.p} 把 #${t.id}「${t.t}」改为【${st}】`);
+ if(st==="有风险")say(BOT,`⚠️ @老板 #${t.id}「${t.t}」有风险\n原承诺：${hm(t.due)} 前完成\n现在：${why}\n需要你拍板`,[["我来处理",t.id,"进行中"]]);
+ render()}
+function act(id,st){const t=find(id);if(st==="接单"){log(t.p,`#${id} 已接单`);say(t.p,"👍 接单");say(BOT,`✅ ${t.p} 已接单 #${id}，承诺 ${hm(t.due)} 前完成，${hm(t.fu)} 跟进`);render();return}
+ say(t.p,`[点按钮] ${st}`);setSt(id,st,"TG按钮")}
+function newTask(title,p,due,fu,by){const id=++S.seq;const t={id,t:title,p,due,fu:fu??Math.max(S.now,due-60),next:"刚建立",st:"进行中"};S.tasks.push(t);
+ log(by,`新建 #${id}「${title}」给 ${p}，截止 ${hm(due)}`);
+ say(BOT,`🆕 任务 #${id}「${title}」\n负责人：@${p}\n截止：${hm(due)}　跟进：${hm(t.fu)}\n@${p} 请点接单`,[["接单",id,"接单"],["等待中",id,"等待中"],["已完成",id,"已完成"]]);return t}
+function addFromForm(){const v=$("nt").value.trim();if(!v)return alert("先写任务内容");newTask(v,$("np").value,pm($("nd").value),pm($("nf").value),"网页");$("nt").value="";render()}
+function sendChat(){const who=$("as").value,txt=$("ci").value.trim();if(!txt)return;$("ci").value="";say(who,txt);
+ let m;
+ if(m=/^\/task\s+(.+?)\s+@(\S+)\s+(\d{1,2}[:：]\d{2})(?:\s+跟进\s*(\d{1,2}[:：]\d{2}))?$/.exec(txt)){
+  if(!PEOPLE[m[2]])say(BOT,`找不到成员 @${m[2]}，可选：${Object.keys(PEOPLE).join("、")}`);else newTask(m[1],m[2],pm(m[3]),m[4]?pm(m[4]):null,who)}
+ else if(m=/^\/done\s+(\d+)/.exec(txt)){const t=find(m[1]);if(!t)say(BOT,"没有这个编号");else{setSt(t.id,"已完成","TG");say(BOT,`🎉 #${t.id}「${t.t}」已完成（${hm(S.now)}${S.now>t.due?"，超时 "+(S.now-t.due)+" 分钟":"，按时"}）`)}}
+ else if(m=/^\/wait\s+(\d+)\s+(\d{1,2}[:：]\d{2})\s*(.*)$/.exec(txt)){const t=find(m[1]);if(!t)say(BOT,"没有这个编号");else{t.fu=pm(m[2]);setSt(t.id,"等待中","TG",m[3]||"等对方回复");say(BOT,`⏳ #${t.id} 等待中，${m[2]} 我会再提醒 @${t.p}`)}}
+ else if(m=/^\/risk\s+(\d+)\s+(.+)$/.exec(txt)){setSt(+m[1],"有风险","TG",m[2])}
+ else if(/^\/list/.test(txt)){const o=S.tasks.filter(t=>t.st!=="已完成").sort((a,b)=>a.due-b.due);say(BOT,"📋 未完成任务\n"+o.map(t=>`#${t.id} ${t.t} · @${t.p} · ${hm(t.due)} · ${t.st}${S.now>t.due?" 🔴超时":""}`).join("\n"))}
+ else if(txt.startsWith("/"))say(BOT,"指令：/task 内容 @人 15:00 [跟进 14:00]　/done 编号　/wait 编号 16:00 原因　/risk 编号 原因　/list");
+ render()}
+function tick(n){const from=S.now;S.now+=n;
+ S.tasks.filter(t=>t.st!=="已完成").forEach(t=>{
+  if(t.fu!=null&&t.fu>from&&t.fu<=S.now&&!S.warned["f"+t.id+t.fu]){S.warned["f"+t.id+t.fu]=1;say(BOT,`⏰ @${t.p} 跟进时间到了：#${t.id}「${t.t}」\n下一步：${t.next}`,[["已完成",t.id,"已完成"],["还在等",t.id,"等待中"],["有风险",t.id,"有风险"]])}
+  if(t.due-60>from&&t.due-60<=S.now&&!S.warned["s"+t.id]){S.warned["s"+t.id]=1;say(BOT,`🟡 @${t.p} #${t.id}「${t.t}」1 小时后到期（${hm(t.due)}）`)}
+  if(t.due>from&&t.due<=S.now&&!S.warned["o"+t.id]){S.warned["o"+t.id]=1;say(BOT,`🔴 #${t.id}「${t.t}」已超过截止时间 ${hm(t.due)}\n@${t.p} @${LEAD} 请马上处理`);log("系统",`#${t.id} 超时，已通知 ${t.p} 和 ${LEAD}`)}
+ });render()}
+function summary(){const d=S.tasks.filter(t=>t.st==="已完成"),o=S.tasks.filter(t=>t.st!=="已完成"),ov=o.filter(t=>S.now>t.due);
+ const by={};o.forEach(t=>by[t.p]=(by[t.p]||0)+1);
+ say(BOT,`📊 今日收工汇总（${hm(S.now)}）\n已完成 ${d.length} 条 · 未完成 ${o.length} 条 · 超时 ${ov.length} 条\n未完成按人：${Object.entries(by).map(([k,v])=>k+" "+v).join("、")||"无"}\n${ov.length?"🔴 超时：\n"+ov.map(t=>`#${t.id} ${t.t} @${t.p}`).join("\n"):"✅ 没有超时"}\n请各位更新还没完成的事项`);render()}
+function resetAll(){if(confirm("恢复成示例数据？")){S=seed();boot();render()}}
+function boot(){if(!S.chat.length){say(BOT,"👋 我是任务机器人（模拟）。老板或组长可以用 /task 派任务，负责人点按钮更新状态。\n点上面的「+30分钟」快进时间，看提醒和超时 @人 的效果。")}}
+const opts=Object.keys(PEOPLE).map(p=>`<option>${p}</option>`).join("");
+$("me").innerHTML="<option>全部</option>"+opts;$("as").innerHTML=opts;$("np").innerHTML=Object.keys(PEOPLE).filter(p=>!["老板",LEAD].includes(p)).map(p=>`<option>${p}</option>`).join("");
+$("as").onchange=render;boot();render();
+</script></body></html>
